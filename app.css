@@ -36,3 +36,4 @@ dl{margin:0}dl div{display:grid;grid-template-columns:92px 1fr auto;gap:10px;pad
 .err{color:#9c1f14;font-weight:700;min-height:0;margin:10px 0 0}.spin{width:44px;height:44px;border-radius:50%;border:5px solid #fff8;border-top-color:var(--tomato);animation:s 1s linear infinite;margin:90px auto 24px}@keyframes s{to{transform:rotate(1turn)}}
 details{margin-top:18px}summary{font-weight:700;min-height:44px;padding:10px 0;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:var(--card);padding:14px;border-radius:12px}
 @media(prefers-reduced-motion:reduce){*{animation-duration:0s!important;transition:none!important}.spin{border-top-color:var(--tomato)}}
+@media(hover:hover) and (pointer:fine){.opts{flex-direction:column;align-items:center;overflow:visible;margin:0;padding:8px 0 18px;gap:26px}.opt{flex:none;width:72%}.opts.wide{padding-inline:0}.opts.wide .opt{width:100%}}

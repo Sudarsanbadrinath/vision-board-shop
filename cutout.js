@@ -2,9 +2,11 @@
    Uses Google MediaPipe (Apache 2.0). It only cuts. It never changes a face or a body. */
 (function(){
 let seg,person;const base=new URL('.',document.currentScript.src).href;
-async function load(){if(seg)return seg;const v=await import(base+'vendor/vision_bundle.mjs');const f=await v.FilesetResolver.forVisionTasks(base+'vendor/wasm');
- seg=await v.ImageSegmenter.createFromOptions(f,{baseOptions:{modelAssetPath:base+'models/selfie_multiclass.tflite',delegate:'CPU'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false});
- person=await v.ImageSegmenter.createFromOptions(f,{baseOptions:{modelAssetPath:base+'models/selfie_segmenter.tflite',delegate:'CPU'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false});return seg}
+let going=null,pct=0;
+/* the cut-out tool is a big file, so show how far it has got */
+async function getModel(){const r=await fetch(base+'models/selfie_multiclass.tflite');if(!r.ok)throw Error('model '+r.status);const all=16371837;if(!r.body||!r.body.getReader){const b=new Uint8Array(await r.arrayBuffer());pct=90;return b}const rd=r.body.getReader(),parts=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;pct=Math.min(90,Math.round(n/all*90))}const o=new Uint8Array(n);let k=0;for(const q of parts){o.set(q,k);k+=q.length}return o}
+function load(){if(going)return going;going=(async()=>{const[buf,v]=await Promise.all([getModel(),import(base+'vendor/vision_bundle.mjs')]),f=await v.FilesetResolver.forVisionTasks(base+'vendor/wasm'),o=b=>({baseOptions:{...b,delegate:'CPU'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false});
+ const a=await v.ImageSegmenter.createFromOptions(f,o({modelAssetBuffer:buf}));person=await v.ImageSegmenter.createFromOptions(f,o({modelAssetPath:base+'models/selfie_segmenter.tflite'}));seg=a;pct=100;return a})();going.catch(()=>{going=null;pct=0});return going}
 const cv=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c};
 function run(c,k=seg){return new Promise(r=>k.segment(c,res=>r(res.confidenceMasks.map(m=>({d:m.getAsFloat32Array().slice(),w:m.width,h:m.height})))))}
 function box(m,t){let x0=1e9,y0=1e9,x1=-1,y1=-1,n=0;for(let i=0;i<m.d.length;i++)if(m.d[i]>t){const x=i%m.w,y=i/m.w|0;n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return n<m.w*m.h*.0006?null:{x:x0/m.w,y:y0/m.h,w:(x1-x0+1)/m.w,h:(y1-y0+1)/m.h}}
@@ -35,6 +37,10 @@ async function cut(src){await load();const W=src.width,H=src.height,m=await run(
  return{faceFound:true,fx,fy,faceH:fb.h,face:face&&{src:face.src,w:face.w,h:face.h},body:body&&{src:body.src,w:body.w,h:body.h,fx:body.fx}}}
 /* Re-drawing the photo also removes hidden details such as the GPS place it was taken. */
 async function read(blobOrUrl,max=1500){const u=typeof blobOrUrl==='string'?blobOrUrl:URL.createObjectURL(blobOrUrl),im=new Image();im.src=u;await im.decode();const s=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),c=cv(im.naturalWidth*s,im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);if(u!==blobOrUrl)URL.revokeObjectURL(u);return c}
-async function prepare(blobOrUrl){const c=await read(blobOrUrl),p={src:c.toDataURL('image/jpeg',.88),w:c.width,h:c.height,fx:.5,fy:.38,mode:'full'};try{Object.assign(p,await cut(c))}catch(e){p.cutError=String(e&&e.message||e)}return p}
-window.VBCut={prepare,load};
+const whole=c=>({src:c.toDataURL('image/jpeg',.88),w:c.width,h:c.height,fx:.5,fy:.38,mode:'full'});
+async function prepare(blobOrUrl){const c=await read(blobOrUrl),p=whole(c);try{Object.assign(p,await cut(c))}catch(e){p.cutError=String(e&&e.message||e)}return p}
+/* quick: hands the photo back at once and cuts it out in the background, one photo at a time */
+let line=Promise.resolve();
+async function quick(blobOrUrl){const c=await read(blobOrUrl),p=whole(c);p.pending=true;p.cut=()=>{p.pending=true;p.cutError=null;return p.ready=line=line.then(async()=>{await new Promise(r=>setTimeout(r,60));try{Object.assign(p,await cut(c))}catch(e){p.cutError=String(e&&e.message||e)}p.pending=false})};p.cut();return p}
+window.VBCut={prepare,quick,load,progress:()=>pct};
 })();
